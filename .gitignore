@@ -1,0 +1,15 @@
+# Database met meetgegevens (lokaal, niet in git)
+*.db
+*.db-shm
+*.db-wal
+
+# API-sleutels (SMP_API_KEY, GROWATT_API_KEY)
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# OS
+.DS_Store
