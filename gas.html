@@ -1,0 +1,690 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gas en temperatuur</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f7; --surface: #fcfcfb; --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+    --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11,11,11,0.10);
+    --s1: #2a78d6; --s2: #eb6834; --s-gas: #1baf7a;
+    --tip-bg: #0b0b0b; --tip-ink: #f0efec;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+      --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+      --s1: #3987e5; --s2: #d95926; --s-gas: #199e70;
+      --tip-bg: #f0efec; --tip-ink: #0b0b0b;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255,255,255,0.10);
+    --s1: #3987e5; --s2: #d95926; --s-gas: #199e70;
+    --tip-bg: #f0efec; --tip-ink: #0b0b0b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { margin: 0 auto; padding: 24px clamp(16px, 2.5vw, 40px) 48px; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; margin-bottom: 20px; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
+  .sub-h { color: var(--muted); font-size: 13px; }
+  nav { display: inline-flex; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 2px; }
+  nav a { color: var(--ink-2); text-decoration: none; font-size: 13px; padding: 4px 12px; border-radius: 6px; }
+  nav a[aria-current="page"] { background: var(--page); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
+
+  .tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+  @media (max-width: 960px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tiles > :last-child { grid-column: 1 / -1; } }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .tile .label { color: var(--ink-2); font-size: 13px; }
+  .tile .value { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; margin-top: 4px; white-space: nowrap; }
+  .tile .value small { font-size: 14px; font-weight: 500; color: var(--ink-2); margin-left: 3px; }
+  .tile .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+  .section { margin-top: 12px; }
+  .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 8px; }
+  .seg { display: inline-flex; background: var(--page); border: 1px solid var(--border); border-radius: 8px; padding: 2px; }
+  .seg button {
+    font: inherit; font-size: 13px; color: var(--ink-2); background: none; border: 0;
+    padding: 4px 10px; border-radius: 6px; cursor: pointer; white-space: nowrap;
+  }
+  @media (max-width: 480px) { .seg button { padding: 4px 7px; font-size: 12px; } }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
+  #chg-periods td:first-child { white-space: normal; min-width: 200px; }
+  #chg-periods td[colspan] { white-space: normal; }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 820px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .stat { border-left: 2px solid var(--grid); padding: 2px 0 2px 12px; }
+  .stat .label { color: var(--ink-2); font-size: 13px; }
+  .stat .value { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; margin-top: 2px; white-space: nowrap; }
+  .stat .value small { font-size: 13px; font-weight: 500; color: var(--ink-2); margin-left: 3px; }
+  .stat .sub { color: var(--muted); font-size: 12px; }
+  h2 { font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+  .hint { color: var(--muted); font-size: 12px; font-weight: 400; margin-left: 6px; }
+  .caption { color: var(--ink-2); font-size: 13px; margin: 0 0 8px; max-width: 760px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--ink-2); margin: 0 0 6px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  .sw.dot { border-radius: 50%; }
+  .sw.ring { border-radius: 50%; background: none; border: 1.5px solid var(--muted); }
+  .sw.line { width: 14px; height: 2px; border-radius: 1px; }
+
+  .plot { position: relative; width: 100%; }
+  .plot svg { display: block; width: 100%; overflow: visible; }
+  .plot text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .plot text.lbl { fill: var(--ink-2); }
+  .tip { position: absolute; pointer-events: none; background: var(--tip-bg); color: var(--tip-ink); border-radius: 8px;
+         padding: 6px 10px; font-size: 12px; line-height: 1.5; white-space: nowrap; transform: translate(-50%, -100%);
+         opacity: 0; transition: opacity .1s; z-index: 2; }
+  .tip.on { opacity: 1; }
+  .tip b { font-weight: 600; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 820px) { .two { grid-template-columns: 1fr; } }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--ink-2); font-size: 13px; }
+  .tablewrap { overflow-x: auto; margin-top: 8px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 10px; text-align: right; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--ink-2); font-weight: 500; }
+  .method { color: var(--muted); font-size: 12px; margin-top: 16px; max-width: 820px; }
+  .method p { margin: 4px 0; }
+  .empty { color: var(--muted); padding: 40px 0; text-align: center; margin: 0; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Gas en buitentemperatuur</h1>
+      <div class="sub-h" id="period">&nbsp;</div>
+    </div>
+    <nav><a href="/">Stroom</a><a href="/gas" aria-current="page">Gas</a></nav>
+  </header>
+
+  <div class="tiles">
+    <div class="card tile"><div class="label">Stookgrens</div><div class="value" id="k-tb">–</div><div class="sub">daarboven stookt het huis niet</div></div>
+    <div class="card tile"><div class="label">Basisverbruik</div><div class="value" id="k-base">–</div><div class="sub" id="k-base-sub">warm water en koken</div></div>
+    <div class="card tile"><div class="label">Verwarming</div><div class="value" id="k-slope">–</div><div class="sub">per °C kouder dan de stookgrens</div></div>
+    <div class="card tile"><div class="label">Laatste 4 weken</div><div class="value" id="k-recent">–</div><div class="sub" id="k-recent-sub">&nbsp;</div></div>
+    <div class="card tile"><div class="label">Per gewogen graaddag</div><div class="value" id="k-gd">–</div><div class="sub" id="k-gd-sub">&nbsp;</div></div>
+  </div>
+
+  <div class="card section">
+    <div class="section-head">
+      <div>
+        <h2>Gasverbruik <span class="hint" id="tl-unit">m³ per uur</span></h2>
+        <div class="sub-h" id="tl-sum">&nbsp;</div>
+      </div>
+      <div class="seg" id="tl-range">
+        <button data-s="3600">1 uur</button>
+        <button data-s="21600">6 uur</button>
+        <button data-s="86400" aria-pressed="true">24 uur</button>
+        <button data-s="604800">7 dagen</button>
+        <button data-s="2592000">30 dagen</button>
+        <button data-s="31536000">1 jaar</button>
+      </div>
+    </div>
+    <div class="plot" id="tl-plot"></div>
+  </div>
+
+  <div class="card section" id="change-card" hidden>
+    <h2 id="chg-title">Effect van de wijziging</h2>
+    <p class="caption" id="chg-caption">&nbsp;</p>
+    <div class="tablewrap" style="margin:0 0 16px"><table id="chg-periods"></table></div>
+    <div class="stats" id="chg-stats"></div>
+    <h2 style="margin-top:16px">Opgetelde besparing <span class="hint">m³ · verwacht met de oorspronkelijke instelling min werkelijk</span></h2>
+    <div class="plot" id="cum-plot"></div>
+  </div>
+
+  <div class="card section">
+    <h2>Energiesignatuur <span class="hint">gas per dag tegen daggemiddelde buitentemperatuur</span></h2>
+    <p class="caption" id="sig-caption">&nbsp;</p>
+    <div class="legend" id="sig-legend"></div>
+    <div class="plot" id="sig-plot"></div>
+  </div>
+
+  <div class="card section">
+    <h2>Per maand: werkelijk tegen verwacht <span class="hint">m³ · verwacht = oorspronkelijke instelling bij het weer van die maand</span></h2>
+    <p class="caption" id="month-caption">&nbsp;</p>
+    <div class="legend">
+      <span><span class="sw" style="background:var(--s-gas)"></span>Werkelijk</span>
+      <span><span class="sw line" style="background:var(--ink)"></span>Verwacht</span>
+    </div>
+    <div class="plot" id="month-plot"></div>
+  </div>
+  </div>
+
+  <div class="card section">
+    <h2>Dagprofiel <span class="hint">gemiddeld gas per uur van de dag, m³</span></h2>
+    <p class="caption" id="prof-caption">&nbsp;</p>
+    <div class="legend" id="prof-legend"></div>
+    <div class="plot" id="prof-plot"></div>
+  </div>
+
+  <details class="card">
+    <summary>Toon als tabel</summary>
+    <div class="tablewrap"><table id="month-table"></table></div>
+  </details>
+
+  <div class="method">
+    <p><b>Model.</b> Per dag: gas = basis + helling × max(0, stookgrens − T). De stookgrens is het knikpunt dat het best bij je data past. Koude dagen (&lt; 10 °C) met hooguit 2 stookuren tellen niet mee, omdat de verwarming dan (bijna) uit stond.</p>
+    <p><b>Graaddagen.</b> Per dag 18 °C min de daggemiddelde temperatuur (minimaal 0). Gewogen: × 1,1 in nov–feb, × 1,0 in mrt en okt, × 0,8 in apr–sep. Bruikbaar om stookseizoenen te vergelijken; in voor- en najaar lijkt je huis er zuiniger door, omdat de stookgrens onder de 18 °C ligt.</p>
+    <p><b>Bron.</b> Gas per uur en buitentemperatuur uit SlimmemeterPortal.nl, t/m gisteren. De tijdlijn vult vanaf vandaag aan met de live meterstand, die de gasmeter elke 5 minuten bijwerkt; bij 1 en 6 uur komen de staafjes alleen uit de live metingen.</p>
+  </div>
+</main>
+
+<script>
+const NS = "http://www.w3.org/2000/svg";
+const nfc = {};
+const fmt = (v, d = 0) => (v == null || isNaN(v)) ? "–" :
+  (nfc[d] || (nfc[d] = new Intl.NumberFormat("nl-NL", { minimumFractionDigits: d, maximumFractionDigits: d }))).format(v);
+const $ = id => document.getElementById(id);
+const MONTHS = ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
+const WDAYS = ["zo", "ma", "di", "wo", "do", "vr", "za"];
+const dayLabel = s => { const d = new Date(s + "T12:00:00"); return `${WDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`; };
+
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function niceTicks(min, max, count = 4) {
+  if (min === max) max = min + 1;
+  const raw = (max - min) / count, mag = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / mag;
+  const step = (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * mag;
+  const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step, ticks = [];
+  for (let v = lo; v <= hi + step / 2; v += step) ticks.push(+v.toFixed(10));
+  return { lo, hi, ticks, step };
+}
+const decFor = step => step >= 1 ? 0 : Math.min(3, Math.ceil(-Math.log10(step)));
+function makeTip(box) { const t = document.createElement("div"); t.className = "tip"; box.appendChild(t); return t; }
+function placeTip(tip, box, x, y, html) {
+  tip.innerHTML = html; tip.classList.add("on");
+  const w = tip.offsetWidth, W = box.clientWidth;
+  tip.style.left = Math.max(w / 2, Math.min(W - w / 2, x)) + "px";
+  tip.style.top = Math.max(tip.offsetHeight + 4, y - 10) + "px";
+}
+function yAxis(svg, ticks, Y, m, W, dec) {
+  for (const v of ticks) {
+    el("line", { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: v === 0 ? "var(--axis)" : "var(--grid)",
+      "stroke-width": 1, "shape-rendering": "crispEdges" }, svg);
+    el("text", { x: m.l - 8, y: Y(v) + 4, "text-anchor": "end" }, svg).textContent = fmt(v, dec);
+  }
+}
+function barPath(x, y, w, h, r) {
+  if (h <= 0.5) return "";
+  r = Math.min(r, w / 2, h);
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+}
+const svgScale = (svg, W, H) => { const r = svg.getBoundingClientRect(); return [r.width / W, r.height / H]; };
+
+/* ---------- energiesignatuur: spreidingsdiagram ---------- */
+function drawSignature(data) {
+  const box = $("sig-plot"); box.innerHTML = "";
+  const { model } = data;
+  // met wijzigingen: alleen de dagen vanaf het begin van het oorspronkelijke model
+  const days = data.change ? data.days.filter(d => d.day >= data.change.baseline.first) : data.days;
+  const W = box.clientWidth, H = 340, m = { l: 44, r: 16, t: 16, b: 36 };
+  const xt = niceTicks(Math.min(...days.map(d => d.t)), Math.max(...days.map(d => d.t)), 6);
+  const yt = niceTicks(0, Math.max(...days.map(d => d.gas)), 5);
+  const X = t => m.l + (t - xt.lo) / (xt.hi - xt.lo) * (W - m.l - m.r);
+  const Y = v => m.t + (yt.hi - v) / (yt.hi - yt.lo) * (H - m.t - m.b);
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img",
+    "aria-label": "Gasverbruik per dag tegen buitentemperatuur" }, box);
+  yAxis(svg, yt.ticks, Y, m, W, decFor(yt.step));
+  for (const v of xt.ticks) el("text", { x: X(v), y: H - 18, "text-anchor": "middle" }, svg).textContent = fmt(v, decFor(xt.step));
+  el("text", { x: (m.l + W - m.r) / 2, y: H - 2, "text-anchor": "middle" }, svg).textContent = "daggemiddelde buitentemperatuur (°C)";
+  el("text", { x: m.l - 8, y: m.t - 6, "text-anchor": "end" }, svg).textContent = "m³";
+
+  // met een wijziging: voor = serie 1, na = serie 2; anders: laatste 30 dagen uitgelicht
+  // met wijzigingen: oorspronkelijk = serie 1, de vergeleken periode = serie 2, overige perioden grijs
+  const chg = data.change;
+  const after = chg && chg.after, ap = afterP(chg);
+  const shownP = chg ? (chg.after_period || Math.max(0, ...data.days.map(d => d.period || 0))) : null;
+  const isNew = d => chg ? d.period === shownP : d.day >= data.since30;
+  const isOther = d => chg && d.period > 0 && d.period !== shownP;
+  const cOld = chg ? "var(--s1)" : "var(--s-gas)", cNew = chg ? "var(--s2)" : "var(--s-gas)";
+  const lines = [{ m: model, color: chg ? cOld : "var(--ink-2)", name: chg ? "oorspr." : "" }];
+  if (after) lines.push({ m: after, color: cNew, name: ap ? shortDay(ap.day) : "na" });
+  const periodName = d => !chg ? "" : d.period ? " · " + pname(chg.periods[d.period - 1]) : " · oorspronkelijk";
+
+  lines.forEach((ln, i) => {
+    const xb = X(ln.m.tb);
+    el("line", { x1: xb, x2: xb, y1: m.t, y2: H - m.b, stroke: "var(--axis)", "stroke-width": 1 }, svg);
+    el("text", { x: xb + 6, y: m.t + 10 + i * 14, class: "lbl" }, svg).textContent =
+      `stookgrens${ln.name ? " " + ln.name : ""} ${fmt(ln.m.tb, 1)} °C`;
+  });
+
+  const order = [...days].sort((a, b) => isNew(a) - isNew(b));
+  const pts = [];
+  for (const d of order) {
+    const cx = X(d.t), cy = Y(d.gas);
+    if (d.off) el("circle", { cx, cy, r: 3.5, fill: "var(--surface)", stroke: "var(--muted)", "stroke-width": 1.5 }, svg);
+    else if (isOther(d)) el("circle", { cx, cy, r: 3.5, fill: "var(--muted)", "fill-opacity": 0.6 }, svg);
+    else if (isNew(d)) el("circle", { cx, cy, r: 4.5, fill: cNew, stroke: "var(--surface)", "stroke-width": 2 }, svg);
+    else el("circle", { cx, cy, r: 3.5, fill: cOld, "fill-opacity": 0.35 }, svg);
+    pts.push([cx, cy, d]);
+  }
+  // modellijn(en)
+  for (const ln of lines) {
+    const f = t => Math.max(0, ln.m.base + ln.m.slope * Math.max(0, ln.m.tb - t));
+    el("path", { d: `M${X(xt.lo)},${Y(f(xt.lo))}L${X(ln.m.tb)},${Y(f(ln.m.tb))}L${X(xt.hi)},${Y(f(xt.hi))}`,
+      fill: "none", stroke: ln.color, "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round" }, svg);
+  }
+
+  const tip = makeTip(box);
+  const hl = el("circle", { r: 6, fill: "none", stroke: "var(--ink)", "stroke-width": 1.5, visibility: "hidden" }, svg);
+  const hit = el("rect", { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: "transparent" }, svg);
+  hit.addEventListener("pointermove", ev => {
+    const [sx, sy] = svgScale(svg, W, H), r = svg.getBoundingClientRect();
+    const mx = (ev.clientX - r.left) / sx, my = (ev.clientY - r.top) / sy;
+    let best = null, bd = 400;
+    for (const p of pts) { const dd = (p[0] - mx) ** 2 + (p[1] - my) ** 2; if (dd < bd) { bd = dd; best = p; } }
+    if (!best) { tip.classList.remove("on"); hl.setAttribute("visibility", "hidden"); return; }
+    const d = best[2], diff = d.gas - d.expected;
+    hl.setAttribute("cx", best[0]); hl.setAttribute("cy", best[1]); hl.setAttribute("visibility", "visible");
+    placeTip(tip, box, best[0] * sx, best[1] * sy,
+      `<div>${dayLabel(d.day)} · ${fmt(d.t, 1)} °C${periodName(d)}</div>` +
+      `<div><b>${fmt(d.gas, 1)} m³</b> · verwacht${chg ? " (oorspr.)" : ""} ${fmt(d.expected, 1)}</div>` +
+      (d.off ? `<div style="opacity:.75">verwarming (bijna) uit</div>` : `<div style="opacity:.75">${diff >= 0 ? "+" : ""}${fmt(diff, 1)} m³ t.o.v. model</div>`));
+  });
+  hit.addEventListener("pointerleave", () => { tip.classList.remove("on"); hl.setAttribute("visibility", "hidden"); });
+}
+
+/* ---------- staven met 'verwacht'-streep ---------- */
+function drawBarsExp(boxId, items, opt) {
+  const box = $(boxId); box.innerHTML = "";
+  items = items.filter(i => i[opt.key] != null);
+  if (!items.length) { box.innerHTML = '<p class="empty">Nog geen gegevens.</p>'; return; }
+  const W = box.clientWidth, H = opt.height || 240, m = { l: 44, r: 8, t: 12, b: 28 };
+  const ymax = Math.max(...items.map(i => Math.max(i[opt.key], opt.exp ? i[opt.exp] : 0)));
+  const yt = niceTicks(0, ymax, 4);
+  const Y = v => m.t + (yt.hi - v) / yt.hi * (H - m.t - m.b);
+  const band = (W - m.l - m.r) / items.length, bw = Math.max(2, Math.min(24, band * 0.72));
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": opt.aria }, box);
+  yAxis(svg, yt.ticks, Y, m, W, decFor(yt.step));
+  const hover = el("rect", { y: m.t, height: H - m.t - m.b, fill: "var(--grid)", "fill-opacity": 0.5, visibility: "hidden" }, svg);
+  for (const mk of [].concat(opt.marker || [])) {  // markering vóór het eerste item vanaf elke wijziging
+    const i = items.findIndex(mk.test);
+    if (i > 0) {
+      const xm = m.l + band * i;
+      el("line", { x1: xm, x2: xm, y1: m.t, y2: H - m.b, stroke: "var(--ink-2)", "stroke-width": 1 }, svg);
+      el("text", { x: xm - 4, y: m.t + 10, "text-anchor": "end", class: "lbl" }, svg).textContent = mk.label;
+    }
+  }
+  const tip = makeTip(box), every = Math.ceil(46 / band);
+  let lastLab = null;
+  items.forEach((it, i) => {
+    const cx = m.l + band * (i + 0.5), x = cx - bw / 2, v = it[opt.key], y = Y(v);
+    const p = barPath(x, y, bw, Y(0) - y, 4);
+    if (p) el("path", { d: p, fill: "var(--s-gas)", "fill-opacity": it.partial ? 0.45 : 1 }, svg);
+    if (opt.exp) {
+      const ye = Y(it[opt.exp]);
+      el("line", { x1: x - 2, x2: x + bw + 2, y1: ye, y2: ye, stroke: "var(--ink)", "stroke-width": 2, "stroke-linecap": "round" }, svg);
+    }
+    if ((items.length - 1 - i) % every === 0) {
+      const lab = opt.label(it, lastLab); lastLab = it;
+      el("text", { x: cx, y: H - 8, "text-anchor": "middle" }, svg).textContent = lab;
+    }
+    const hit = el("rect", { x: cx - band / 2, y: 0, width: band, height: H, fill: "transparent" }, svg);
+    hit.addEventListener("pointerenter", () => {
+      hover.setAttribute("x", cx - band / 2); hover.setAttribute("width", band); hover.setAttribute("visibility", "visible");
+      const [sx, sy] = svgScale(svg, W, H);
+      placeTip(tip, box, cx * sx, Math.min(y, opt.exp ? Y(it[opt.exp]) : y) * sy, opt.tip(it));
+    });
+    hit.addEventListener("pointerleave", () => { tip.classList.remove("on"); hover.setAttribute("visibility", "hidden"); });
+  });
+}
+
+/* ---------- dagprofiel: lijnen per uur ---------- */
+function drawProfile(profiles, change) {
+  const ap = afterP(change);
+  const series = (change && change.profile_before && change.profile_after ? [
+    { key: "before", label: "Oorspronkelijke instelling", color: "var(--s1)" },
+    { key: "after", label: ap ? `Instelling ${pname(ap)}` : "Na de wijziging", color: "var(--s2)" },
+    { key: "zomer", label: "Zomer (jun–aug)", color: "var(--s-gas)" },
+  ] : [
+    { key: "winter", label: "Winter (dec–feb)", color: "var(--s1)" },
+    { key: "zomer", label: "Zomer (jun–aug)", color: "var(--s2)" },
+    { key: "recent", label: "Laatste 30 dagen", color: "var(--s-gas)" },
+  ]).filter(s => profiles[s.key] && profiles[s.key].hours.length);
+  $("prof-legend").innerHTML = series.map(s =>
+    `<span><span class="sw line" style="background:${s.color}"></span>${s.label} <span class="hint" style="margin:0">(${profiles[s.key].days} dagen)</span></span>`).join("");
+  const box = $("prof-plot"); box.innerHTML = "";
+  const W = box.clientWidth, H = 260, m = { l: 44, r: 16, t: 12, b: 28 };
+  const ymax = Math.max(...series.flatMap(s => profiles[s.key].hours.map(h => h[1])));
+  const yt = niceTicks(0, ymax, 4);
+  const X = h => m.l + (h + 0.5) / 24 * (W - m.l - m.r);
+  const Y = v => m.t + (yt.hi - v) / yt.hi * (H - m.t - m.b);
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": "Gasverbruik per uur van de dag" }, box);
+  yAxis(svg, yt.ticks, Y, m, W, decFor(yt.step));
+  for (let h = 0; h < 24; h += (W < 500 ? 4 : 2))
+    el("text", { x: X(h), y: H - 8, "text-anchor": "middle" }, svg).textContent = `${String(h).padStart(2, "0")}:00`;
+  for (const s of series) {
+    const hs = profiles[s.key].hours;
+    el("path", { d: hs.map((p, i) => `${i ? "L" : "M"}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(""),
+      fill: "none", stroke: s.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+  }
+  const cross = el("line", { y1: m.t, y2: H - m.b, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" }, svg);
+  const dots = series.map(s => el("circle", { r: 4, fill: s.color, stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden" }, svg));
+  const tip = makeTip(box);
+  const hit = el("rect", { x: m.l, y: 0, width: W - m.l - m.r, height: H, fill: "transparent" }, svg);
+  hit.addEventListener("pointermove", ev => {
+    const [sx, sy] = svgScale(svg, W, H), r = svg.getBoundingClientRect();
+    const h = Math.max(0, Math.min(23, Math.round(((ev.clientX - r.left) / sx - m.l) / (W - m.l - m.r) * 24 - 0.5)));
+    cross.setAttribute("x1", X(h)); cross.setAttribute("x2", X(h)); cross.setAttribute("visibility", "visible");
+    let top = H, rows = "";
+    series.forEach((s, i) => {
+      const p = profiles[s.key].hours.find(q => q[0] === h);
+      if (!p) { dots[i].setAttribute("visibility", "hidden"); return; }
+      dots[i].setAttribute("cx", X(h)); dots[i].setAttribute("cy", Y(p[1])); dots[i].setAttribute("visibility", "visible");
+      top = Math.min(top, Y(p[1]));
+      rows += `<div style="display:flex;align-items:center;gap:6px"><span class="sw" style="background:${s.color}"></span>${s.label} <b>${fmt(p[1], 2)} m³</b></div>`;
+    });
+    placeTip(tip, box, X(h) * sx, top * sy, `<div>${String(h).padStart(2, "0")}:00–${String(h + 1).padStart(2, "0")}:00</div>${rows}`);
+  });
+  hit.addEventListener("pointerleave", () => { tip.classList.remove("on"); cross.setAttribute("visibility", "hidden"); dots.forEach(d => d.setAttribute("visibility", "hidden")); });
+}
+
+/* ---------- opgetelde besparing sinds de wijziging ---------- */
+function drawCumulative(cum, periods = []) {
+  const box = $("cum-plot"); box.innerHTML = "";
+  if (!cum.length) return;
+  const W = box.clientWidth, H = 200, m = { l: 44, r: 16, t: 12, b: 28 };
+  const t0 = new Date(cum[0][0] + "T12:00:00").getTime(), t1 = new Date(cum[cum.length - 1][0] + "T12:00:00").getTime();
+  const vals = cum.map(c => c[1]);
+  const yt = niceTicks(Math.min(0, ...vals), Math.max(0, ...vals), 4);
+  const X = s => m.l + (new Date(s + "T12:00:00").getTime() - t0) / Math.max(1, t1 - t0) * (W - m.l - m.r);
+  const Y = v => m.t + (yt.hi - v) / (yt.hi - yt.lo) * (H - m.t - m.b);
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": "Opgetelde gasbesparing sinds de wijziging" }, box);
+  yAxis(svg, yt.ticks, Y, m, W, decFor(yt.step));
+  let lastMonth = -1;
+  cum.forEach((c, i) => {
+    const d = new Date(c[0] + "T12:00:00");
+    if (d.getDate() === 1 || d.getDate() === 15 || i === 0) {
+      el("text", { x: X(c[0]), y: H - 8, "text-anchor": "middle" }, svg).textContent =
+        d.getMonth() !== lastMonth ? `${d.getDate()} ${MONTHS[d.getMonth()]}` : String(d.getDate());
+      lastMonth = d.getMonth();
+    }
+  });
+  // markering bij elke latere wijziging die binnen de data valt
+  for (const p of periods.slice(1)) {
+    if (p.day > cum[cum.length - 1][0]) continue;
+    const xm = X(p.day);
+    el("line", { x1: xm, x2: xm, y1: m.t, y2: H - m.b, stroke: "var(--ink-2)", "stroke-width": 1 }, svg);
+    el("text", { x: xm - 4, y: m.t + 10, "text-anchor": "end", class: "lbl" }, svg).textContent = "bijgesteld";
+  }
+  const line = cum.map((c, i) => `${i ? "L" : "M"}${X(c[0]).toFixed(1)},${Y(c[1]).toFixed(1)}`).join("");
+  el("path", { d: `${line}L${X(cum[cum.length - 1][0])},${Y(0)}L${X(cum[0][0])},${Y(0)}Z`, fill: "var(--s2)", "fill-opacity": 0.1 }, svg);
+  el("path", { d: line, fill: "none", stroke: "var(--s2)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+  const last = cum[cum.length - 1];
+  el("circle", { cx: X(last[0]), cy: Y(last[1]), r: 4, fill: "var(--s2)", stroke: "var(--surface)", "stroke-width": 2 }, svg);
+  el("text", { x: X(last[0]) - 8, y: Y(last[1]) - 10, "text-anchor": "end", class: "lbl" }, svg).textContent = `${fmt(last[1])} m³`;
+
+  const cross = el("line", { y1: m.t, y2: H - m.b, stroke: "var(--axis)", "stroke-width": 1, visibility: "hidden" }, svg);
+  const dot = el("circle", { r: 4, fill: "var(--s2)", stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden" }, svg);
+  const tip = makeTip(box), xs = cum.map(c => X(c[0]));
+  const hit = el("rect", { x: m.l, y: 0, width: W - m.l - m.r, height: H, fill: "transparent" }, svg);
+  hit.addEventListener("pointermove", ev => {
+    const [sx, sy] = svgScale(svg, W, H), r = svg.getBoundingClientRect(), mx = (ev.clientX - r.left) / sx;
+    let i = 0; for (let k = 1; k < xs.length; k++) if (Math.abs(xs[k] - mx) < Math.abs(xs[i] - mx)) i = k;
+    const c = cum[i];
+    cross.setAttribute("x1", xs[i]); cross.setAttribute("x2", xs[i]); cross.setAttribute("visibility", "visible");
+    dot.setAttribute("cx", xs[i]); dot.setAttribute("cy", Y(c[1])); dot.setAttribute("visibility", "visible");
+    placeTip(tip, box, xs[i] * sx, Y(c[1]) * sy,
+      `<div>t/m ${dayLabel(c[0])}</div><div><b>${fmt(c[1], 1)} m³</b> bespaard</div>` +
+      `<div style="opacity:.75">die dag ${fmt(c[3], 1)} m³, oud ${fmt(c[2], 1)} m³ · ${fmt(c[4], 1)} °C</div>`);
+  });
+  hit.addEventListener("pointerleave", () => { tip.classList.remove("on"); cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); });
+}
+
+const shortDay = s => { const d = new Date(s + "T12:00:00"); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
+const pname = p => `vanaf ${shortDay(p.day)}`;
+const afterP = c => c && c.after_period ? c.periods[c.after_period - 1] : null;
+const baseTxt = c => `${shortDay(c.baseline.first)} t/m ${shortDay(c.baseline.last)} ${c.baseline.last.slice(0, 4)}`;
+
+function renderChange(d) {
+  const c = d.change, mdl = d.model;
+  $("change-card").hidden = !c;
+  if (!c) return;
+  const since = shortDay(c.day), multi = c.periods.length > 1, ap = afterP(c);
+  $("chg-title").textContent = multi ? "Effect van je thermostaatinstellingen" : `Effect: ${c.label}`;
+  $("chg-caption").textContent =
+    `Elke periode wordt vergeleken met je oorspronkelijke instelling, het model van ${baseTxt(c)}. ` +
+    (ap ? `Het model ${pname(ap)} rust op ${ap.days} dagen (R² ${fmt(c.after.r2_day, 2)}) en is dus nog voorlopig.`
+        : "Voor een nieuw model zijn nog te weinig dagen.");
+
+  // tabel: één regel per instelling
+  const sgn = v => (v > 0 ? "−" : v < 0 ? "+" : "") + fmt(Math.abs(v));
+  $("chg-periods").innerHTML = "<tr><th>Instelling</th><th>Periode</th><th>Dagen</th><th>Koud</th><th>Gebruikt m³</th><th>Oorspronkelijk m³</th><th>Verschil</th></tr>" +
+    c.periods.map(p => {
+      const range = `${shortDay(p.day)} – ${p.end ? shortDay(new Date(new Date(p.end + "T12:00:00") - 864e5).toISOString().slice(0, 10)) : "nu"}`;
+      if (!p.days) return `<tr><td>${p.label}</td><td>${range}</td><td colspan="5" style="text-align:left;color:var(--muted)">nog geen gasdata; die komt binnen vanaf de dag na de wijziging</td></tr>`;
+      const s = p.expected - p.actual;
+      return `<tr><td>${p.label}</td><td>${range}</td><td>${p.days}</td><td>${p.cold_days}</td><td>${fmt(p.actual)}</td><td>${fmt(p.expected)}</td>` +
+        `<td>${sgn(s)} m³ (${sgn(s / p.expected * 100)}%)</td></tr>`;
+    }).join("");
+
+  const saved = c.expected_old - c.actual, pct = c.expected_old ? saved / c.expected_old * 100 : 0;
+  const sign = v => v >= 0 ? "−" : "+";
+  const stats = [
+    { label: `Bespaard sinds ${since}`, value: `${fmt(saved)}<small>m³ (${fmt(pct)}%)</small>`,
+      sub: `${fmt(c.actual)} m³ gebruikt, ${fmt(c.expected_old)} met oorspronkelijke instelling` },
+  ];
+  if (c.after) {
+    const tag = multi ? ` (${pname(ap)})` : "";
+    const at0 = c.at.find(a => a[0] === 0);
+    stats.push({ label: `Bij 0 °C buiten${tag}`, value: `${fmt(at0[1], 1)} → ${fmt(at0[2], 1)}<small>m³/dag</small>`,
+      sub: c.at.filter(a => a[0] !== 0).map(a => `${a[0]} °C: ${fmt(a[1], 1)} → ${fmt(a[2], 1)}`).join(" · ") });
+    stats.push({ label: `Per graad kouder${tag}`, value: `${fmt(mdl.slope, 2)} → ${fmt(c.after.slope, 2)}<small>m³/dag</small>`,
+      sub: `stookgrens ${fmt(mdl.tb, 1)} → ${fmt(c.after.tb, 1)} °C` });
+    const p = c.projection, ps = p.old - p.new;
+    stats.push({ label: `Per stookseizoen${tag}`, value: `${sign(ps)}${fmt(Math.abs(ps))}<small>m³ (${sign(ps)}${fmt(Math.abs(ps / p.old * 100))}%)</small>`,
+      sub: `schatting okt–mei bij gemiddeld weer van ${p.n} stookdagen in je data` });
+  }
+  $("chg-stats").innerHTML = stats.map(s =>
+    `<div class="stat"><div class="label">${s.label}</div><div class="value">${s.value}</div><div class="sub">${s.sub}</div></div>`).join("");
+  drawCumulative(c.cumulative, c.periods);
+}
+
+/* ---------- tabel ---------- */
+function drawTable(months) {
+  const head = "<tr><th>Maand</th><th>Gas m³</th><th>Verwacht m³</th><th>Verschil</th><th>Gem. °C</th><th>Graaddagen</th><th>Gewogen gd</th><th>m³ / gewogen gd</th><th>Verwarming m³ / gewogen gd</th></tr>";
+  const rows = months.map(mo => {
+    const d = new Date(mo.month + "-15T12:00:00");
+    const diff = mo.expected ? (mo.gas / mo.expected - 1) * 100 : null;
+    return `<tr><td>${MONTHS[d.getMonth()]} ${d.getFullYear()}</td><td>${fmt(mo.gas)}</td><td>${fmt(mo.expected)}</td>` +
+      `<td>${diff == null ? "–" : (diff >= 0 ? "+" : "") + fmt(diff) + "%"}</td><td>${fmt(mo.t, 1)}</td><td>${fmt(mo.gd)}</td><td>${fmt(mo.wgd)}</td>` +
+      `<td>${fmt(mo.per_wgd, 2)}</td><td>${fmt(mo.heat_per_wgd, 2)}</td></tr>`;
+  }).join("");
+  $("month-table").innerHTML = head + rows;
+}
+
+/* ---------- tijdlijn: gas per 5 min / kwartier / uur / dag ---------- */
+const tzOff = () => -new Date().getTimezoneOffset() * 60;
+const hhmm = d => String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+const TL = { seconds: 86400, data: null };
+const BUCKET_NAME = { 300: "5 minuten", 900: "kwartier", 3600: "uur", 86400: "dag" };
+
+function drawTimeline(data) {
+  const box = $("tl-plot"); box.innerHTML = "";
+  const H = 240, W = box.clientWidth, m = { l: 44, r: 12, t: 12, b: 28 };
+  const bs = data.bucket, pts = data.points;
+  $("tl-unit").textContent = `m³ per ${BUCKET_NAME[bs] || bs + " s"}`;
+  const total = pts.reduce((a, p) => a + p[1], 0);
+  $("tl-sum").textContent = pts.length
+    ? `${fmt(total, total < 10 ? 2 : total < 100 ? 1 : 0)} m³ in deze periode · ≈ € ${fmt(total * data.tariff_gas, 2)}`
+    : "\u00a0";
+  if (!pts.length) { box.innerHTML = '<p class="empty">Geen gasmetingen in deze periode.</p>'; return; }
+
+  const x0 = data.since, x1 = Math.max(data.now, pts[pts.length - 1][0] + bs);
+  const yt = niceTicks(0, Math.max(...pts.map(p => p[1]), 0.001), 4);
+  const X = t => m.l + (t - x0) / (x1 - x0) * (W - m.l - m.r);
+  const Y = v => m.t + (yt.hi - v) / yt.hi * (H - m.t - m.b);
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": "Gasverbruik over tijd" }, box);
+  yAxis(svg, yt.ticks, Y, m, W, decFor(yt.step));
+
+  // tijd-as (zelfde opbouw als bij stroom)
+  const span = x1 - x0, off = tzOff();
+  if (span > 60 * 86400) {
+    const months = span / (30.4 * 86400), every = Math.ceil(months / Math.max(2, (W - m.l - m.r) / 60));
+    const d = new Date(x0 * 1000); d.setDate(1); d.setHours(0, 0, 0, 0); d.setMonth(d.getMonth() + 1);
+    for (; d.getTime() / 1000 <= x1; d.setMonth(d.getMonth() + every))
+      el("text", { x: X(d.getTime() / 1000), y: H - 8, "text-anchor": "middle" }, svg).textContent =
+        d.getMonth() === 0 ? String(d.getFullYear()) : MONTHS[d.getMonth()];
+  } else {
+    const steps = [300, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800];
+    const tstep = steps.find(s => span / s <= Math.max(2, (W - m.l - m.r) / 80)) || 604800;
+    for (let t = Math.ceil((x0 + off) / tstep) * tstep - off; t <= x1; t += tstep) {
+      const d = new Date(t * 1000);
+      el("text", { x: X(t), y: H - 8, "text-anchor": "middle" }, svg).textContent = tstep >= 86400
+        ? `${d.getDate()} ${MONTHS[d.getMonth()]}`
+        : (d.getHours() === 0 && d.getMinutes() === 0 && span > 86400 ? `${WDAYS[d.getDay()]} ${d.getDate()}` : hhmm(d));
+    }
+  }
+
+  // staafjes; de lopende periode lichter
+  const band = (W - m.l - m.r) * bs / (x1 - x0), gap = band > 6 ? 2 : band > 3 ? 1 : 0;
+  const bw = Math.max(1, band - gap);
+  const bars = pts.map(p => {
+    const x = X(p[0]) + gap / 2, y = Y(p[1]);
+    const running = p[0] + bs > data.now;
+    const d = barPath(x, y, bw, Y(0) - y, band > 8 ? 4 : band > 4 ? 2 : 0);
+    if (d) el("path", { d, fill: "var(--s-gas)", "fill-opacity": running ? 0.45 : 1 }, svg);
+    return { x: x + bw / 2, y, p, running };
+  });
+
+  const hover = el("rect", { y: m.t, height: H - m.t - m.b, width: Math.max(band, 3), fill: "var(--grid)", "fill-opacity": 0.5, visibility: "hidden" }, svg);
+  svg.insertBefore(hover, svg.querySelector("path"));
+  const tip = makeTip(box);
+  const hit = el("rect", { x: m.l, y: 0, width: W - m.l - m.r, height: H, fill: "transparent" }, svg);
+  hit.addEventListener("pointermove", ev => {
+    const [sx, sy] = svgScale(svg, W, H), r = svg.getBoundingClientRect(), mx = (ev.clientX - r.left) / sx;
+    const t = x0 + (mx - m.l) / (W - m.l - m.r) * (x1 - x0);
+    let b = null;
+    for (const q of bars) if (q.p[0] <= t && t < q.p[0] + bs) { b = q; break; }
+    if (!b) { tip.classList.remove("on"); hover.setAttribute("visibility", "hidden"); return; }
+    hover.setAttribute("x", X(b.p[0]) - Math.max(0, (3 - band) / 2)); hover.setAttribute("visibility", "visible");
+    const a = new Date(b.p[0] * 1000), z = new Date((b.p[0] + bs) * 1000);
+    const when = bs >= 86400 ? `${WDAYS[a.getDay()]} ${a.getDate()} ${MONTHS[a.getMonth()]} ${a.getFullYear()}`
+      : `${span > 86400 ? `${WDAYS[a.getDay()]} ${a.getDate()} ${MONTHS[a.getMonth()]} · ` : ""}${hhmm(a)}–${hhmm(z)}`;
+    const src = b.p[2] === "historie" ? "slimme meter, via SlimmemeterPortal" : b.p[2] === "live" ? "live meting" : "historie + live";
+    placeTip(tip, box, b.x * sx, b.y * sy,
+      `<div>${when}${b.running ? " (loopt nog)" : ""}</div><div><b>${fmt(b.p[1], b.p[1] < 1 ? 3 : 2)} m³</b> · € ${fmt(b.p[1] * data.tariff_gas, 2)}</div>` +
+      `<div style="opacity:.75">${src}</div>`);
+  });
+  hit.addEventListener("pointerleave", () => { tip.classList.remove("on"); hover.setAttribute("visibility", "hidden"); });
+}
+
+async function loadTimeline() {
+  try {
+    const r = await fetch(`/api/gas/timeline?seconds=${TL.seconds}`, { cache: "no-store" });
+    TL.data = await r.json(); drawTimeline(TL.data);
+  } catch (e) { $("tl-plot").innerHTML = `<p class="empty">Kan de gegevens niet laden: ${e.message}</p>`; }
+}
+$("tl-range").addEventListener("click", ev => {
+  const b = ev.target.closest("button");
+  if (!b) return;
+  for (const x of $("tl-range").querySelectorAll("button")) x.setAttribute("aria-pressed", x === b ? "true" : "false");
+  TL.seconds = Number(b.dataset.s); loadTimeline();
+});
+loadTimeline();
+setInterval(() => { if (TL.seconds <= 86400) loadTimeline(); }, 60000);
+setInterval(() => { if (TL.seconds > 86400) loadTimeline(); }, 600000);
+
+/* ---------- laden ---------- */
+let DATA = null;
+function render() {
+  const d = DATA, mdl = d.model;
+  if (!mdl) { $("sig-plot").innerHTML = '<p class="empty">Nog te weinig gasdata. Importeer eerst de historie.</p>'; return; }
+  $("period").textContent = `${dayLabel(d.days[0].day)} t/m ${dayLabel(d.days[d.days.length - 1].day)} · ${d.days.length} dagen`;
+  $("k-tb").innerHTML = `${fmt(mdl.tb, 1)}<small>°C</small>`;
+  $("k-base").innerHTML = `${fmt(Math.max(0, mdl.base), 2)}<small>m³/dag</small>`;
+  $("k-base-sub").textContent = `≈ ${fmt(Math.max(0, mdl.base) * 365)} m³ per jaar · warm water en koken`;
+  $("k-slope").innerHTML = `${fmt(mdl.slope, 2)}<small>m³/dag</small>`;
+  const r = d.recent, pct = r.expected ? (r.gas / r.expected - 1) * 100 : null;
+  $("k-recent").innerHTML = pct == null ? "–" : `${pct >= 0 ? "+" : "−"}${fmt(Math.abs(pct))}<small>% ${pct >= 0 ? "meer" : "minder"}</small>`;
+  $("k-recent-sub").textContent = `${fmt(r.gas)} m³ gebruikt, ${fmt(r.expected)} verwacht bij dit weer`;
+  const seasons = d.seasons.filter(s => s.per_wgd != null);
+  const cur = seasons[seasons.length - 1], prev = seasons[seasons.length - 2];
+  if (cur) {
+    $("k-gd").innerHTML = `${fmt(cur.per_wgd, 2)}<small>m³</small>`;
+    const short = s => s.season.replace(/\/\d\d(\d\d)$/, "/$1");
+    const mon = s => MONTHS[new Date(s + "T12:00:00").getMonth()];
+    $("k-gd-sub").textContent = `seizoen ${short(cur)} tot nu` +
+      (prev ? ` · ${short(prev)} (${mon(prev.first)}–${mon(prev.last)}): ${fmt(prev.per_wgd, 2)}` : "");
+  }
+  const chg = d.change;
+  for (const id of ["k-tb", "k-base", "k-slope"]) {
+    const lab = $(id).parentElement.querySelector(".label");
+    lab.dataset.base = lab.dataset.base || lab.textContent;
+    lab.textContent = lab.dataset.base + (chg ? " (oorspronkelijk)" : "");
+  }
+  $("k-recent-sub").textContent = `${fmt(r.gas)} m³ gebruikt, ${fmt(r.expected)} verwacht ${chg ? "met oorspronkelijke instelling" : "bij dit weer"}`;
+  const ap = afterP(chg);
+  $("sig-caption").textContent =
+    `${chg ? "Oorspronkelijke instelling (" + baseTxt(chg) + "): " : "Model: "}gas = ${fmt(mdl.base, 2)} + ${fmt(mdl.slope, 2)} × (${fmt(mdl.tb, 1)} − T) m³ per dag` +
+    (chg && chg.after ? `; instelling ${pname(ap)}: ${fmt(chg.after.base, 2)} + ${fmt(chg.after.slope, 2)} × (${fmt(chg.after.tb, 1)} − T). ` : ". ") +
+    `Het past matig per dag (R² ${fmt(mdl.r2_day, 2)}) maar goed per week (R² ${fmt(mdl.r2_week, 2)}): ` +
+    `per dag spelen zon, wind en je stookgedrag mee. ${d.days.filter(x => x.off).length} koude dagen zonder stoken tellen niet mee.`;
+  const lg = (cls, color, label, op = 1) => `<span><span class="sw ${cls}" style="background:${color};opacity:${op}"></span>${label}</span>`;
+  $("sig-legend").innerHTML = chg
+    ? lg("dot", "var(--s1)", "Oorspronkelijk", 0.35) + lg("dot", "var(--s2)", ap ? `Instelling ${pname(ap)}` : "Na de wijziging") +
+      (d.days.some(x => x.period > 0 && x.period !== (chg.after_period || x.period)) ? lg("dot", "var(--muted)", "Andere instelling", 0.6) : "") +
+      `<span><span class="sw ring"></span>Verwarming (bijna) uit</span>` +
+      lg("line", "var(--s1)", "Model oorspronkelijk") + (chg.after ? lg("line", "var(--s2)", `Model ${pname(ap)}`) : "")
+    : lg("dot", "var(--s-gas)", "Dag", 0.35) + lg("dot", "var(--s-gas)", "Laatste 30 dagen") +
+      `<span><span class="sw ring"></span>Verwarming (bijna) uit</span>` + lg("line", "var(--ink-2)", "Model");
+
+  renderChange(d);
+  drawSignature(d);
+
+  const months = d.months.map(mo => ({ ...mo, partial: mo.n < 28 }));
+  const mdate = mo => new Date(mo.month + "-15T12:00:00");
+  const mlabel = (mo, prev) => { const dt = mdate(mo);
+    return !prev || dt.getMonth() === 0 ? `${MONTHS[dt.getMonth()]} '${String(dt.getFullYear()).slice(2)}` : MONTHS[dt.getMonth()]; };
+  const pctAB = (a, b) => `${a >= b ? "+" : "−"}${fmt(Math.abs(a / b - 1) * 100)}%`;
+  const full = months.filter(mo => !mo.partial), last3 = full.slice(-3);
+  const s3 = last3.reduce((a, mo) => [a[0] + mo.gas, a[1] + mo.expected], [0, 0]);
+  $("month-caption").textContent = `Staaf boven de streep: meer gestookt dan het weer verklaart; eronder: minder. ` +
+    (chg ? `De streep is steeds de oorspronkelijke instelling, zodat je na elke wijziging de besparing ziet. ` : "") +
+    (last3.length ? `Laatste ${last3.length} volle maanden: ${fmt(s3[0])} m³ tegen ${fmt(s3[1])} m³ verwacht (${pctAB(s3[0], s3[1])}).` : "");
+  // markering vóór de eerste maand die (grotendeels) onder een nieuwe instelling valt
+  const firstMonth = p => { const dt = new Date(p.day + "T12:00:00");
+    if (dt.getDate() > 15) dt.setMonth(dt.getMonth() + 1);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`; };
+  const periodOf = mo => chg ? chg.periods.filter(p => firstMonth(p) <= mo.month).pop() : null;
+  drawBarsExp("month-plot", months, {
+    key: "gas", exp: "expected", height: 360, aria: "Gas per maand, werkelijk en verwacht", label: mlabel,
+    marker: chg && chg.periods.filter(p => p.days >= 10).map((p, i) => ({
+      label: i ? "bijgesteld" : "wijziging", test: mo => mo.month >= firstMonth(p) })),
+    tip: mo => { const p = periodOf(mo);
+      return `<div>${MONTHS[mdate(mo).getMonth()]} ${mo.month.slice(0, 4)}${mo.partial ? ` (${mo.n} dagen)` : ""}</div>` +
+        `<div><b>${fmt(mo.gas)} m³</b> · verwacht ${fmt(mo.expected)} (${pctAB(mo.gas, mo.expected)})</div>` +
+        `<div style="opacity:.75">gem. ${fmt(mo.t, 1)} °C${p ? " · instelling " + pname(p) : ""}</div>`; },
+  });
+  const profiles = { ...d.profiles };
+  if (chg && chg.profile_before && chg.profile_after) {
+    profiles.before = chg.profile_before; profiles.after = chg.profile_after;
+  }
+  drawProfile(profiles, chg);
+  $("prof-caption").textContent = chg
+    ? "Oorspronkelijke instelling tegen " + (ap ? `de instelling ${pname(ap)}` : "de nieuwe") + ", beide op koude dagen (< 8 °C), zodat het weer vergelijkbaar is. Zo zie je wat de schakeltijden en temperaturen doen."
+    : "Hier zie je je thermostaatprogramma: wanneer de ketel aanslaat, hoe hard hij overdag werkt en of er een nachtverlaging is.";
+  drawTable(d.months);
+}
+
+fetch("/api/gas", { cache: "no-store" }).then(r => r.json()).then(j => { DATA = j; render(); })
+  .catch(e => { $("sig-plot").innerHTML = `<p class="empty">Kan de gegevens niet laden: ${e.message}</p>`; });
+let rt;
+window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { if (DATA) render(); if (TL.data) drawTimeline(TL.data); }, 150); });
+</script>
+</body>
+</html>
